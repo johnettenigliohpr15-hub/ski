@@ -1,5 +1,7 @@
 # ski
 
+Deployment status: Linux configuration scripts are committed. Publishing `.github/workflows/linux.yml` is blocked by the supplied token's Workflows write permission. No Linux session has started yet.
+
 Linux SSH access over Tailscale. This repository contains only the Linux workflow and its setup scripts.
 
 - Start **Linux SSH** from the Actions page.
