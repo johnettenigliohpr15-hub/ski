@@ -64,7 +64,7 @@ def main():
         "deviceId": device_id,
         "hostname": "ski",
         "address": ipv4,
-        "username": "runner",
+        "username": "root",
         "keyExpiryDisabled": True,
         "knownHosts": ipv4 + " " + public_key[0] + " " + public_key[1],
     }

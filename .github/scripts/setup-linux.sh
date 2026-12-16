@@ -17,6 +17,10 @@ install -d -m 700 "$HOME/.ssh"
 printf '%s\n' "$SSH_PUBLIC_KEY" > "$HOME/.ssh/authorized_keys"
 chmod 600 "$HOME/.ssh/authorized_keys"
 ssh-keygen -lf "$HOME/.ssh/authorized_keys" >/dev/null
+[[ -n "${SSH_ROOT_PASSWORD:-}" && "$SSH_ROOT_PASSWORD" != *$'\n'* && "$SSH_ROOT_PASSWORD" != *$'\r'* ]] || { echo 'Set SSH_ROOT_PASSWORD to a nonempty single-line password'; exit 1; }
+printf 'root:%s\n' "$SSH_ROOT_PASSWORD" | sudo chpasswd
+sudo install -d -m 700 /root/.ssh
+sudo install -m 600 "$HOME/.ssh/authorized_keys" /root/.ssh/authorized_keys
 sudo usermod -p "$(openssl rand -base64 48 | openssl passwd -6 -stdin)" runner
 sudo ssh-keygen -A
 sudo install -d -m 755 /run/sshd
@@ -28,11 +32,11 @@ ListenAddress $ip
 HostKey /etc/ssh/ssh_host_ed25519_key
 AuthorizedKeysFile .ssh/authorized_keys
 PubkeyAuthentication yes
-AuthenticationMethods publickey
-PasswordAuthentication no
+AuthenticationMethods any
+PasswordAuthentication yes
 KbdInteractiveAuthentication no
-PermitRootLogin no
-AllowUsers runner
+PermitRootLogin yes
+AllowUsers runner root
 UsePAM yes
 Subsystem sftp internal-sftp
 EOF
@@ -50,11 +54,11 @@ sudo systemctl restart ssh
 sudo systemctl is-active --quiet ssh
 python3 .github/scripts/manage-linux.py
 
-echo "SSH ready: runner@$ip (device ski)"
+echo "SSH ready: root@$ip (device ski)"
 {
   echo '### Linux SSH'
   echo "- Device: ski"
-  echo "- SSH: runner@$ip"
-  echo '- Authentication: SSH public key'
+  echo "- SSH: root@$ip"
+  echo '- Authentication: SSH public key or configured root password'
   echo '- Host key: available in linux-connection-info artifact'
 } >> "$GITHUB_STEP_SUMMARY"
