@@ -1,0 +1,62 @@
+name: Linux SSH
+
+on:
+  workflow_dispatch:
+    inputs:
+      auto_restart:
+        description: Start another session when this session ends
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ski-linux-ssh
+  cancel-in-progress: false
+
+jobs:
+  ssh:
+    if: github.ref == 'refs/heads/main' && (github.actor == github.repository_owner || github.actor == 'github-actions[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Record session start
+        run: echo "SESSION_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Enable IP forwarding
+        run: |
+          sudo sysctl -w net.ipv4.ip_forward=1
+          sudo sysctl -w net.ipv6.conf.all.forwarding=1
+
+      - name: Join Tailscale as ski
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          hostname: ski
+          args: --advertise-exit-node --accept-dns=false
+
+      - name: Configure SSH and device identity
+        env:
+          SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
+          TS_API_KEY: ${{ secrets.TS_API_KEY }}
+        run: bash .github/scripts/setup-linux.sh
+
+      - name: Publish verified connection information
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-connection-info
+          path: ${{ runner.temp }}/linux-connection.json
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Maintain session
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_REF: ${{ github.ref_name }}
+          AUTO_RESTART: ${{ inputs.auto_restart && 'true' || 'false' }}
+        run: bash .github/scripts/keep-linux.sh
