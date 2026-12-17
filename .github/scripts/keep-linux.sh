@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 deadline=$((SESSION_JOB_STARTED_AT + 358 * 60))
+previous_state=''
 while (( $(date +%s) < deadline )); do
-  tailscale status --json | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["BackendState"]=="Running" and s["Self"].get("Online"), "Tailscale is offline"'
+  state="$(python3 .github/scripts/tailscale_health.py)"
+  if [[ "$state" != "$previous_state" ]]; then
+    echo "$(date -u +%FT%TZ) Tailscale device state: $state; no logout requested."
+    if [[ "$state" != online ]]; then
+      echo '::warning::Device is offline or status is unknown; retaining registration and waiting for Tailscale to reconnect.'
+    fi
+    previous_state="$state"
+  fi
   sudo systemctl is-active --quiet ssh
   remaining=$((deadline - $(date +%s)))
   (( remaining > 0 )) || break

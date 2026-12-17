@@ -33,11 +33,9 @@ jobs:
           sudo sysctl -w net.ipv6.conf.all.forwarding=1
 
       - name: Join Tailscale as ski
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c
-        with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
-          hostname: ski
-          args: --advertise-exit-node --accept-dns=false
+        env:
+          TAILSCALE_AUTHKEY: ${{ secrets.TAILSCALE_AUTHKEY }}
+        run: bash .github/scripts/join-tailscale.sh
 
       - name: Configure SSH and device identity
         env:
@@ -60,4 +58,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_REF: ${{ github.ref_name }}
           AUTO_RESTART: ${{ inputs.auto_restart && 'true' || 'false' }}
+          TS_API_KEY: ${{ secrets.TS_API_KEY }}
         run: bash .github/scripts/keep-linux.sh

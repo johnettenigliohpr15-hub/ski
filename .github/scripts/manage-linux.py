@@ -1,30 +1,26 @@
 """Manage only this Linux node and older offline Linux nodes named ski."""
-import base64
 import json
 import os
 from pathlib import Path
 import subprocess
-import urllib.error
-import urllib.request
+from tailscale_health import api, confirmed_offline
 
 
-def api(method, path, body=None):
-    credential = os.environ.get("TS_API_KEY", "")
-    if not credential:
-        raise RuntimeError("TS_API_KEY is missing")
-    authorization = base64.b64encode((credential + ":").encode()).decode()
-    request = urllib.request.Request(
-        "https://api.tailscale.com/api/v2" + path,
-        data=json.dumps(body).encode() if body is not None else None,
-        method=method,
-        headers={"Authorization": "Basic " + authorization, "Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            data = response.read()
-            return json.loads(data) if data else {}
-    except urllib.error.HTTPError as error:
-        raise RuntimeError("Tailscale API HTTP %d for %s" % (error.code, path)) from None
+def cleanup_old_devices(devices, device_id, online_node_ids=()):
+    for candidate in devices:
+        same_name = candidate.get("hostname") == "ski" or candidate.get("name", "").split(".")[0] == "ski"
+        if candidate["id"] != device_id and candidate.get("os") == "linux" and same_name:
+            if candidate.get("nodeId") in online_node_ids:
+                continue
+            if not confirmed_offline(candidate):
+                continue
+            try:
+                latest = api("GET", "/device/" + candidate["id"] + "?fields=all")
+            except RuntimeError:
+                print("Previous device status unavailable; preserving device")
+                continue
+            if latest.get("id") == candidate["id"] and confirmed_offline(latest):
+                api("DELETE", "/device/" + candidate["id"])
 
 
 def main():
@@ -38,14 +34,11 @@ def main():
         raise RuntimeError("Cannot uniquely identify this Linux device")
     device = matches[0]
     device_id = device["id"]
-    for candidate in devices:
-        same_name = candidate.get("hostname") == "ski" or candidate.get("name", "").split(".")[0] == "ski"
-        if candidate["id"] != device_id and candidate.get("os") == "linux" and same_name:
-            if candidate.get("connectedToControl") is not False:
-                continue
-            latest = api("GET", "/device/" + candidate["id"] + "?fields=all")
-            if latest.get("connectedToControl") is False:
-                api("DELETE", "/device/" + candidate["id"])
+    online_node_ids = {
+        peer["ID"] for peer in (status.get("Peer") or {}).values()
+        if peer.get("ID") and peer.get("Online") is True
+    }
+    cleanup_old_devices(devices, device_id, online_node_ids)
     api("POST", "/device/" + device_id + "/key", {"keyExpiryDisabled": True})
     if device.get("name", "").split(".")[0] != "ski":
         api("POST", "/device/" + device_id + "/name", {"name": "ski"})
